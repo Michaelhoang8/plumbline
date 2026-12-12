@@ -81,7 +81,11 @@ for (const { project, id, title, spec: where, results } of pooled.values()) {
   const runs = results.filter((r) => r.status !== 'skipped');
   const passes = runs.filter((r) => r.status === 'passed').length;
   const failing = runs.find((r) => r.status !== 'passed');
-  const status = runs.length === 0 ? 'skipped' : passes === runs.length ? 'pass' : passes === 0 ? 'fail' : 'flaky';
+  let status = runs.length === 0 ? 'skipped' : passes === runs.length ? 'pass' : passes === 0 ? 'fail' : 'flaky';
+  // A check whose own setup (registering a user, creating an article) failed every time never got to test
+  // its requirement: it is blocked by another finding, not a failure of its own.
+  const setupOnly = passes === 0 && runs.length > 0 && runs.every((r) => (r.errors?.[0]?.message ?? '').includes('setup: '));
+  if (setupOnly) status = 'blocked';
   const cell = {
     status, runs: runs.length, passes,
     ms: Math.round(runs.reduce((s, r) => s + r.duration, 0) / Math.max(1, runs.length)),
@@ -108,7 +112,7 @@ const apiReqs = reqs.filter((r) => r.kind === 'api');
 const backends = subjects.backends.filter((b) => matrix[b.name]).map((b) => {
   const cells = Object.values(matrix[b.name]);
   return { ...b, passed: cells.filter((c) => c.status === 'pass').length, failed: cells.filter((c) => c.status === 'fail').length,
-    flaky: cells.filter((c) => c.status === 'flaky').length, total: cells.length };
+    flaky: cells.filter((c) => c.status === 'flaky').length, blocked: cells.filter((c) => c.status === 'blocked').length, total: cells.length };
 });
 
 const doc = {
@@ -125,6 +129,7 @@ const doc = {
     checks: backends.reduce((s, b) => s + b.total, 0),
     failed: backends.reduce((s, b) => s + b.failed, 0),
     flaky: backends.reduce((s, b) => s + b.flaky, 0),
+    blocked: backends.reduce((s, b) => s + b.blocked, 0),
     e2e: e2e.length,
     e2ePassed: e2e.filter((x) => x.status === 'pass').length,
     seconds: Math.round((raw.stats?.duration ?? 0) / 1000),

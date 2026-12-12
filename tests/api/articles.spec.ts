@@ -167,4 +167,11 @@ test.describe('articles', () => {
     expect.soft(slugs(r)).toEqual([newer.slug, older.slug]);
     expect.soft(((r.body as any)?.articles ?? []).every((x: any) => x.author.following === true), 'authors show as followed').toBe(true);
   });
+
+  test('ART-21 tagList is optional: an article without it is still created', spec('NewArticle · tagList not required'), async ({ api }) => {
+    const a = await api.register();
+    const r = await api.post('articles', { article: { title: `Bare ${uid()}`, description: 'd', body: 'b' } }, a.token);
+    expectContract(r, 201, 'SingleArticleResponse');
+    expect.soft((r.body as any)?.article?.tagList).toEqual([]);
+  });
 });

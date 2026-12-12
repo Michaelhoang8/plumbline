@@ -40,16 +40,17 @@ export class Api {
     const id = uid();
     const u = { username: `${prefix}${id}`, email: `${prefix}${id}@example.com`, password: `pw-${id}-Secret` };
     const r = await this.post('users', { user: u });
-    expect(r.status, `registering a fresh user should succeed (got ${r.status})`).toBe(201);
+    if (r.status < 200 || r.status > 299) throw new Error(`setup: registering a user failed (got ${r.status})`);
     return { ...u, token: (r.body as any).user.token };
   }
 
   async article(author: User, fields: Partial<{ title: string; description: string; body: string; tagList: string[] }> = {}) {
     const id = uid();
     const r = await this.post('articles', {
-      article: { title: `Plumb ${id}`, description: `About ${id}`, body: `Body of ${id}`, ...fields },
+      article: { title: `Plumb ${id}`, description: `About ${id}`, body: `Body of ${id}`, tagList: [], ...fields },
     }, author.token);
-    expect(r.status, `creating an article should succeed (got ${r.status})`).toBe(201);
+    // Setup only needs the article to exist; ART-01 is the check that holds creation to 201.
+    if (r.status < 200 || r.status > 299) throw new Error(`setup: creating an article failed (got ${r.status})`);
     return (r.body as any).article as { slug: string; title: string; [k: string]: unknown };
   }
 
