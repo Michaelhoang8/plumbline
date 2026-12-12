@@ -15,7 +15,7 @@
 | Express + Prisma | TypeScript | 25 of 58 | Following an unknown user or favoriting a missing article crashes with a 500; error bodies use their own shape |
 | Spring Boot | Java | 23 of 58 | Creating an article without the optional `tagList` crashes with a 500; 15 error responses use a non-spec shape |
 
-In the browser, the unmodified Angular frontend completed all 9 reader journeys: sign up, publish with Markdown and tags, comment, favorite, follow, edit settings, sign out, and a script-injection check. The settings journey was unsteady in that run (2 of 3). The cause was a race in the test harness itself, which has since been fixed. Its pages failed the automated accessibility checks: 47 colour-contrast failures on the home page, no `lang` on the page, and 10 images without alt text.
+In the browser, the unmodified Angular frontend completed all 9 reader journeys: sign up, publish with Markdown and tags, comment, favorite, follow, edit settings, sign out, and a script-injection check. An earlier run flagged the settings journey as unsteady (2 of 3 passes). The repeat runs exist to catch exactly that. The cause turned out to be a race in the test harness itself, and it has been fixed. Its pages failed the automated accessibility checks: 47 colour-contrast failures on the home page, no `lang` on the page, and 10 images without alt text.
 
 A miss is not always a bug. Express (last changed January 2024) and Spring (June 2022) predate parts of the current spec, such as `409` for a taken username. The console shows the rule and the spec passage behind every check, so you can judge each finding for yourself.
 
