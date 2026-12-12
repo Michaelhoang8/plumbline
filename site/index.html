@@ -1,1 +1,476 @@
-<!doctype html><meta charset="utf-8"><title>plumbline</title><p>The plumbline console is being built. Raw results: <a href="data/report.json">report.json</a>, <a href="playwright-report/">Playwright report</a>.</p>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>plumbline · how true does each RealWorld backend hang?</title>
+<meta name="description" content="Automated QA for four open-source implementations of the same app: every check against the shared API spec, with the evidence.">
+<style>
+@font-face { font-family: Archivo; src: url(fonts/archivo.woff2) format('woff2'); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; }
+@font-face { font-family: Plex; src: url(fonts/plex-mono-400.woff2) format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: Plex; src: url(fonts/plex-mono-500.woff2) format('woff2'); font-weight: 500; font-display: swap; }
+
+:root {
+  --concrete: #D9DCDB;   /* page */
+  --slab: #EEF0EF;       /* panels */
+  --form: #C6CBCB;       /* rules, formwork seams */
+  --ink: #23262A;        /* graphite */
+  --ink-2: #4A5056;
+  --chalk: #2152B8;      /* the snapped chalk line: structure, focus, links */
+  --brass: #A87A22;      /* plumb bob */
+  --brass-hi: #D8B25C;
+  --true: #3F7426;       /* pass */
+  --off: #B23A26;        /* fail */
+  --wobble: #A86F00;     /* flaky */
+  --held: #6E747A;       /* blocked */
+  --wide: 125%;
+  --narrow: 72%;
+}
+* { box-sizing: border-box; }
+html { background: var(--concrete); color: var(--ink); font-family: Archivo, system-ui, sans-serif; font-stretch: 100%; }
+body { margin: 0; font-size: 17px; line-height: 1.55; }
+a { color: var(--chalk); text-underline-offset: 3px; }
+:focus-visible { outline: 3px solid var(--chalk); outline-offset: 2px; }
+.wrap { max-width: 1240px; margin: 0 auto; padding: 0 28px; }
+code, pre, .mono { font-family: Plex, ui-monospace, monospace; }
+
+/* ── masthead ─────────────────────────────────────────── */
+header.top { padding: 40px 0 0; }
+.mast { display: grid; grid-template-columns: 1fr auto; gap: 24px; align-items: end; }
+h1 { margin: 0; font-size: clamp(56px, 10vw, 128px); line-height: .82; font-weight: 800; font-stretch: var(--narrow); letter-spacing: -.01em; }
+h1 .bob { display: inline-block; width: .18em; height: .32em; margin-left: .06em; vertical-align: -.06em; }
+.lede { max-width: 62ch; margin: 22px 0 0; font-size: 20px; line-height: 1.5; color: var(--ink); }
+.runinfo { text-align: right; font-size: 14px; color: var(--ink-2); line-height: 1.5; }
+.runinfo b { color: var(--ink); font-weight: 650; }
+
+/* ── the beam ─────────────────────────────────────────── */
+.rig { margin-top: 34px; position: relative; }
+.rig svg { display: block; width: 100%; height: auto; overflow: visible; }
+.rig .beam { fill: var(--ink); }
+.rig .bolt { fill: var(--concrete); }
+.rig .true { stroke: var(--chalk); stroke-width: 1.5; stroke-dasharray: 2 6; opacity: .75; }
+.rig .cord { stroke: var(--ink); stroke-width: 1.6; }
+.rig .gap { stroke: var(--off); stroke-width: 1.4; }
+.rig .arc { fill: none; stroke: var(--off); stroke-width: 1.2; }
+.rig text { font-family: Archivo, sans-serif; fill: var(--ink); }
+.rig .name { font-size: 26px; font-weight: 750; font-stretch: var(--narrow); }
+.rig .lang { font-size: 15px; fill: var(--ink-2); }
+.rig .score { font-size: 15px; }
+.rig .score tspan.n { font-weight: 700; }
+.rig g.hang { cursor: pointer; }
+.rig g.hang:focus-visible { outline: none; }
+.rig g.hang:focus-visible .bobshape, .rig g.hang:hover .bobshape { filter: drop-shadow(0 0 0 var(--chalk)) drop-shadow(0 0 3px rgba(33,82,184,.6)); }
+.caption { display: flex; gap: 28px; flex-wrap: wrap; margin: 8px 0 0; padding: 14px 0 0; border-top: 1px solid var(--form); font-size: 15px; color: var(--ink-2); }
+.caption svg { vertical-align: -3px; margin-right: 6px; }
+
+/* ── sections ─────────────────────────────────────────── */
+section { padding: 64px 0 0; }
+h2 { margin: 0 0 6px; font-size: 40px; line-height: 1; font-weight: 780; font-stretch: var(--narrow); }
+.sub { margin: 0 0 22px; max-width: 70ch; color: var(--ink-2); }
+
+/* ── controls ─────────────────────────────────────────── */
+.controls { display: flex; flex-wrap: wrap; gap: 14px 28px; align-items: center; margin-bottom: 14px; }
+.seg { display: inline-flex; border: 1.5px solid var(--ink); border-radius: 999px; overflow: hidden; }
+.seg button { font: inherit; font-size: 15px; border: 0; background: transparent; color: var(--ink); padding: 7px 16px; cursor: pointer; }
+.seg button + button { border-left: 1.5px solid var(--ink); }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--slab); }
+.legend { display: flex; gap: 18px; flex-wrap: wrap; font-size: 14px; color: var(--ink-2); }
+.legend span { display: inline-flex; align-items: center; gap: 5px; }
+
+/* ── matrix + evidence ────────────────────────────────── */
+.bench { display: grid; grid-template-columns: minmax(0, 1fr) 430px; gap: 22px; align-items: start; }
+.matrix { background: var(--slab); border-radius: 6px; }
+.mrow { display: grid; grid-template-columns: 82px minmax(0, 1fr) repeat(var(--cols), 74px); align-items: center; min-height: 40px; border-top: 1px solid var(--form); }
+.mrow.head { position: sticky; top: 0; z-index: 2; background: var(--slab); border-top: 0; border-bottom: 2px solid var(--ink); min-height: 52px; border-radius: 6px 6px 0 0; }
+.mrow.head .bk { font-weight: 720; font-stretch: var(--narrow); font-size: 17px; text-align: center; line-height: 1.1; }
+.mrow.head .bk small { display: block; font-weight: 400; font-stretch: 100%; font-size: 12px; color: var(--ink-2); }
+.mrow.group { min-height: 0; padding: 22px 16px 6px; display: block; border-top: 0; font-weight: 720; font-stretch: var(--narrow); font-size: 20px; }
+.mrow.group + .mrow { border-top: 1px solid var(--ink); }
+.rid { padding-left: 16px; font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.rtitle { padding: 8px 12px 8px 0; font-size: 15px; line-height: 1.35; }
+.cell { display: grid; place-items: center; height: 100%; }
+.cell button { width: 46px; height: 34px; border: 0; border-radius: 4px; background: transparent; cursor: pointer; display: grid; place-items: center; }
+.cell button:hover { background: #fff; }
+.cell button[aria-pressed="true"] { background: #fff; box-shadow: inset 0 0 0 2px var(--chalk); }
+.col-hot { background: rgba(33, 82, 184, .06); }
+.mrow.dim { display: none; }
+.empty { padding: 28px 16px; color: var(--ink-2); }
+
+aside.evidence { position: sticky; top: 16px; background: var(--ink); color: #E9ECEC; border-radius: 6px; padding: 22px 22px 24px; max-height: calc(100vh - 32px); overflow: auto; }
+aside.evidence h3 { margin: 0; font-size: 26px; line-height: 1.1; font-weight: 750; font-stretch: var(--narrow); color: #fff; }
+aside.evidence .meta { margin: 6px 0 14px; font-size: 14px; color: #B9C0C4; }
+aside.evidence h4 { margin: 20px 0 8px; font-size: 14px; font-weight: 650; color: #fff; }
+aside.evidence p { margin: 0 0 10px; font-size: 15px; color: #D3D8DA; }
+aside.evidence a { color: #9DB8F0; }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 6px; border-radius: 999px; font-size: 14px; font-weight: 650; background: #E9ECEC; color: var(--ink); }
+pre.msg { margin: 0; white-space: pre-wrap; word-break: break-word; font-size: 13px; line-height: 1.5; background: #2E3237; padding: 10px 12px; border-left: 3px solid var(--off); border-radius: 0 4px 4px 0; color: #F1F3F3; }
+.ex { margin-top: 10px; background: #2E3237; border-radius: 4px; overflow: hidden; }
+.ex .line { display: flex; justify-content: space-between; gap: 10px; padding: 8px 12px; font-size: 13px; }
+.ex .code { font-weight: 500; padding: 0 7px; border-radius: 3px; background: #E9ECEC; color: var(--ink); }
+.ex .code.bad { background: #F2C9BF; color: #5C1A0F; }
+.ex details { border-top: 1px solid #40464C; }
+.ex summary { cursor: pointer; padding: 6px 12px; font-size: 13px; color: #B9C0C4; }
+.ex pre { margin: 0; padding: 4px 12px 12px; font-size: 12px; line-height: 1.5; white-space: pre-wrap; word-break: break-word; color: #DDE2E3; max-height: 260px; overflow: auto; }
+.causes { list-style: none; margin: 0; padding: 0; }
+.causes li { padding: 8px 0; border-top: 1px solid #40464C; font-size: 14px; color: #D3D8DA; }
+.causes li b { color: #fff; font-weight: 650; }
+.causes button { font: inherit; color: #9DB8F0; background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+
+/* ── browser journeys ─────────────────────────────────── */
+.journeys { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 0 34px; }
+.jr { display: grid; grid-template-columns: 26px 1fr auto; gap: 10px; padding: 12px 0; border-top: 1px solid var(--form); align-items: start; }
+.jr .t { font-size: 15px; line-height: 1.4; }
+.jr .t small { display: block; color: var(--ink-2); font-size: 13px; }
+.jr .ms { font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.a11y { margin-top: 30px; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; }
+.page { background: var(--slab); border-radius: 6px; padding: 18px 18px 14px; }
+.page h3 { margin: 0 0 2px; font-size: 22px; font-weight: 740; font-stretch: var(--narrow); }
+.page .verdict { font-size: 14px; color: var(--ink-2); margin: 0 0 10px; }
+.viol { display: grid; grid-template-columns: 68px 1fr 40px; gap: 8px; padding: 7px 0; border-top: 1px solid var(--form); font-size: 14px; line-height: 1.35; }
+.viol .imp { font-weight: 650; }
+.viol .imp.critical { color: var(--off); }
+.viol .n { text-align: right; font-variant-numeric: tabular-nums; }
+.page img { width: 100%; border-radius: 4px; margin-top: 10px; border: 1px solid var(--form); }
+
+/* ── about ────────────────────────────────────────────── */
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 26px 40px; }
+.cols h3 { margin: 0 0 6px; font-size: 20px; font-weight: 720; font-stretch: var(--narrow); }
+.cols p, .cols li { font-size: 15.5px; color: var(--ink-2); }
+.cols ul { padding-left: 18px; margin: 0; }
+.subjects { width: 100%; border-collapse: collapse; font-size: 14.5px; margin-top: 8px; }
+.subjects td, .subjects th { text-align: left; padding: 7px 10px 7px 0; border-top: 1px solid var(--form); vertical-align: top; }
+.subjects th { font-weight: 650; }
+footer { padding: 60px 0 50px; font-size: 14px; color: var(--ink-2); }
+
+@media (max-width: 1020px) {
+  .bench { grid-template-columns: 1fr; }
+  aside.evidence { position: static; max-height: none; }
+}
+@media (max-width: 680px) {
+  .wrap { padding: 0 16px; }
+  .mast { grid-template-columns: 1fr; }
+  .runinfo { text-align: left; }
+  .mrow { grid-template-columns: 0 minmax(0, 1fr) repeat(var(--cols), 50px); }
+  .rid { visibility: hidden; }
+  .rtitle { padding-left: 12px; font-size: 14px; }
+  .mrow.head .bk small { display: none; }
+  .cell button { width: 40px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <div class="mast">
+      <h1>plumbline<svg class="bob" viewBox="0 0 18 32" aria-hidden="true"><line x1="9" y1="0" x2="9" y2="10" stroke="#23262A" stroke-width="1.6"/><path d="M4 10h10v4l-5 18-5-18z" fill="#A87A22"/></svg></h1>
+      <div class="runinfo" id="runinfo">Loading the latest run…</div>
+    </div>
+    <p class="lede">RealWorld is one small blogging app that people have built many times over, in many languages, all following one shared rulebook. plumbline holds four of those builds up to the rulebook automatically. The closer a line hangs to vertical, the more of the rules that build follows.</p>
+    <div class="rig" id="rig" aria-label="Each backend drawn as a plumb line; the further it leans, the more requirements it misses"></div>
+    <div class="caption">
+      <span><svg width="14" height="16" aria-hidden="true"><line x1="7" y1="0" x2="7" y2="16" stroke="#2152B8" stroke-width="1.5" stroke-dasharray="2 4"/></svg>true vertical: every requirement met</span>
+      <span><svg width="14" height="16" aria-hidden="true"><line x1="3" y1="0" x2="11" y2="16" stroke="#23262A" stroke-width="1.6"/></svg>lean grows with the share of requirements missed</span>
+      <span>Select a line to see that backend's results.</span>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section id="matrix-section" aria-labelledby="h-matrix">
+    <h2 id="h-matrix">Every requirement, every backend</h2>
+    <p class="sub">Each row is one rule taken from the shared API spec. Each mark is the result of running that check against one backend, <span id="reps">several times</span> over. Select any mark to see the requests that were sent and what came back.</p>
+    <div class="controls">
+      <div class="seg" role="group" aria-label="Which rows to show">
+        <button type="button" data-filter="all" aria-pressed="true">All rows</button>
+        <button type="button" data-filter="split" aria-pressed="false">Where backends disagree</button>
+        <button type="button" data-filter="any" aria-pressed="false">Any miss</button>
+      </div>
+      <div class="legend" id="legend"></div>
+    </div>
+    <div class="bench">
+      <div class="matrix" id="matrix" role="table" aria-label="Requirement results by backend"></div>
+      <aside class="evidence" id="evidence" aria-live="polite"></aside>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-browser">
+    <h2 id="h-browser">In a real browser</h2>
+    <p class="sub" id="browser-sub">The app's own Angular frontend, unmodified, driven by Playwright in Chromium the way a reader would use it, with its API calls answered by the Django Ninja backend above.</p>
+    <div class="journeys" id="journeys"></div>
+    <div class="a11y" id="a11y"></div>
+  </section>
+
+  <section aria-labelledby="h-about">
+    <h2 id="h-about">How the checks work</h2>
+    <div class="cols">
+      <div>
+        <h3>Rules come from the spec</h3>
+        <p>Every response is validated against the schemas in the project's OpenAPI file, and status codes, messages and ordering come from its written rules. Each check names the passage it tests.</p>
+      </div>
+      <div>
+        <h3>Nothing is mocked</h3>
+        <p>Each backend is built from a pinned commit of its own repository and run on a fresh GitHub Actions machine every week. The browser tests reroute the frontend's API calls to a local backend, so no test traffic reaches the public demo.</p>
+      </div>
+      <div>
+        <h3>What a mark means</h3>
+        <ul>
+          <li>Met: passed on every run.</li>
+          <li>Missed: failed on every run.</li>
+          <li>Unsteady: passed some runs and failed others.</li>
+          <li>Blocked: setup failed (for example, the backend could not create an article), so the rule itself was never reached.</li>
+        </ul>
+      </div>
+    </div>
+    <table class="subjects" id="subjects" aria-label="What was tested"></table>
+    <p class="sub" style="margin-top:18px">Need every assertion and trace? <a href="playwright-report/">Open the full Playwright report</a> or the <a href="data/report.json">raw results</a>.</p>
+  </section>
+</main>
+<footer class="wrap" id="foot"></footer>
+
+<script>
+const GROUPS = { AUTH: 'Sign-up and accounts', PROF: 'Profiles and following', ART: 'Articles', FAV: 'Favorites', COM: 'Comments', TAG: 'Tags', GEN: 'Cross-origin access' };
+const WORD = { pass: 'Met', fail: 'Missed', flaky: 'Unsteady', blocked: 'Blocked', skipped: 'Not run' };
+const COLOR = { pass: '#3F7426', fail: '#B23A26', flaky: '#A86F00', blocked: '#6E747A', skipped: '#9AA0A5' };
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const strip = (s) => String(s ?? '').replace(/\u001b\[[0-9;]*m/g, '');
+
+// One glyph per status, so shape carries the meaning as well as colour.
+function glyph(status, size = 22) {
+  const c = COLOR[status] ?? COLOR.skipped, h = size, w = Math.round(size * .7), x = w / 2;
+  const bob = (bx, by) => `<path d="M${bx - 3.2} ${by}h6.4l-3.2 ${h * .3}z" fill="${c}"/>`;
+  if (status === 'pass') return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true"><line x1="${x}" y1="1" x2="${x}" y2="${h * .62}" stroke="${c}" stroke-width="2"/>${bob(x, h * .62)}</svg>`;
+  if (status === 'fail') { const dx = h * .3; return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true"><g transform="rotate(-24 ${x} 1)"><line x1="${x}" y1="1" x2="${x}" y2="${h * .62}" stroke="${c}" stroke-width="2"/>${bob(x, h * .62)}</g></svg>`; }
+  if (status === 'flaky') return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true"><g transform="rotate(14 ${x} 1)" opacity=".45"><line x1="${x}" y1="1" x2="${x}" y2="${h * .62}" stroke="${c}" stroke-width="2"/>${bob(x, h * .62)}</g><g transform="rotate(-14 ${x} 1)"><line x1="${x}" y1="1" x2="${x}" y2="${h * .62}" stroke="${c}" stroke-width="2"/>${bob(x, h * .62)}</g></svg>`;
+  if (status === 'blocked') return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true"><line x1="${x}" y1="1" x2="${x}" y2="${h * .55}" stroke="${c}" stroke-width="2" stroke-dasharray="2 3"/><line x1="${x - 4}" y1="${h * .72}" x2="${x + 4}" y2="${h * .72}" stroke="${c}" stroke-width="2"/></svg>`;
+  return `<svg width="${w}" height="${h}" aria-hidden="true"><circle cx="${x}" cy="${h / 2}" r="2" fill="${c}"/></svg>`;
+}
+
+let R, backends, reqs, selected = null, hot = null;
+
+fetch('data/report.json').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((data) => {
+  R = data; backends = R.subjects.backends;
+  const order = Object.keys(GROUPS), num = (id) => +id.split('-')[1];
+  reqs = [...R.requirements].sort((a, b) => (order.indexOf(a.id.split('-')[0]) - order.indexOf(b.id.split('-')[0])) || num(a.id) - num(b.id));
+  document.documentElement.style.setProperty('--cols', backends.length);
+  runinfo(); rig(); legend(); matrix(); overview(); browser(); subjects();
+}).catch((e) => {
+  $('#runinfo').textContent = 'No results yet.';
+  $('#matrix').innerHTML = `<p class="empty">The results file could not be loaded (${esc(e.message)}). Results appear here after the first run of the conformance workflow.</p>`;
+});
+
+function runinfo() {
+  const words = ['once', 'twice', 'three times', 'four times', 'five times'];
+  $('#reps').textContent = words[R.repeats - 1] ?? `${R.repeats} times`;
+  const when = new Date(R.generated);
+  const s = R.stats;
+  $('#runinfo').innerHTML = `Last run <b>${when.toLocaleDateString('en-CA', { year: 'numeric', month: 'long', day: 'numeric' })}</b><br>
+    ${s.requirements} requirements × ${s.backends} backends, each run ${R.repeats}×<br>
+    ${s.e2e} browser checks · ${Math.round(s.seconds / 60)} min on GitHub Actions`;
+  $('#foot').innerHTML = `plumbline · Playwright ${esc(R.playwright ?? '')} · results regenerate every week. RealWorld spec © its authors, MIT licence. Each backend belongs to its own maintainers; findings here are about pinned commits, not about anyone's current code.`;
+}
+
+/* ── hero: one plumb line per backend ─────────────────── */
+function rig() {
+  const W = 1000, n = backends.length, top = 34, L = 250, span = W / n;
+  const lean = (b) => (b.total - b.passed) / b.total; // share of requirements not met
+  const MAX = 34; // degrees at 100% missed
+  let svg = `<svg viewBox="0 -6 ${W} ${top + L + 150}" role="img" aria-label="${backends.map((b) => `${b.label}: ${b.passed} of ${b.total} met`).join('; ')}">`;
+  svg += `<rect class="beam" x="0" y="0" width="${W}" height="${top - 10}" rx="2"/>`;
+  backends.forEach((b, i) => {
+    const x = span * i + span / 2, deg = lean(b) * MAX, dir = i % 2 ? -1 : 1;
+    b._deg = deg * dir;
+    svg += `<circle class="bolt" cx="${x}" cy="${(top - 10) / 2}" r="4"/>`;
+    svg += `<line class="true" x1="${x}" y1="${top - 10}" x2="${x}" y2="${top + L + 32}"/>`;
+    svg += `<g class="hang" tabindex="0" role="button" data-b="${esc(b.name)}" aria-label="${esc(b.label)}: ${b.passed} of ${b.total} met. Show this backend in the table">
+      <g class="swing" data-deg="${b._deg}" transform="translate(${x} ${top - 10}) rotate(${b._deg})">
+        <line class="cord" x1="0" y1="0" x2="0" y2="${L}"/>
+        <g class="bobshape" transform="translate(0 ${L})">
+          <rect x="-7" y="-2" width="14" height="9" rx="1.5" fill="#23262A"/>
+          <path d="M-13 7h26l-13 46z" fill="#A87A22"/>
+          <path d="M-13 7h9l9 46z" fill="#D8B25C" opacity=".55"/>
+        </g>
+      </g>
+      <text class="name" x="${x}" y="${top + L + 88}" text-anchor="middle">${esc(b.label)}</text>
+      <text class="lang" x="${x}" y="${top + L + 110}" text-anchor="middle">${esc(b.language)}</text>
+      <text class="score" x="${x}" y="${top + L + 134}" text-anchor="middle"><tspan class="n">${b.passed}</tspan> of ${b.total} met${b.blocked ? `, ${b.blocked} blocked` : ''}</text>
+    </g>`;
+  });
+  svg += `</svg>`;
+  $('#rig').innerHTML = svg;
+
+  // One settling swing on load: each line is let go a little off its resting lean and comes to rest.
+  const swings = [...document.querySelectorAll('#rig .swing')];
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!still) {
+    const t0 = performance.now();
+    const tick = (now) => {
+      const t = (now - t0) / 1000; let moving = false;
+      swings.forEach((g, i) => {
+        const target = +g.dataset.deg, amp = (i % 2 ? -1 : 1) * 16 * Math.exp(-t / .75);
+        const a = target + amp * Math.cos(t * 4.6 + i * .5);
+        if (Math.abs(amp) > .05) moving = true;
+        g.setAttribute('transform', g.getAttribute('transform').replace(/rotate\([^)]*\)/, `rotate(${a.toFixed(3)})`));
+      });
+      if (moving) requestAnimationFrame(tick);
+      else swings.forEach((g) => g.setAttribute('transform', g.getAttribute('transform').replace(/rotate\([^)]*\)/, `rotate(${g.dataset.deg})`)));
+    };
+    requestAnimationFrame(tick);
+  }
+  document.querySelectorAll('#rig .hang').forEach((g) => {
+    const go = () => { highlight(g.dataset.b); $('#matrix-section').scrollIntoView({ behavior: still ? 'auto' : 'smooth' }); overview(g.dataset.b); };
+    g.addEventListener('click', go);
+    g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
+  });
+}
+
+function legend() {
+  $('#legend').innerHTML = ['pass', 'fail', 'flaky', 'blocked'].map((s) => `<span>${glyph(s, 18)}${WORD[s]}</span>`).join('');
+}
+
+/* ── matrix ───────────────────────────────────────────── */
+let filter = 'all';
+function matrix() {
+  let h = `<div class="mrow head" role="row"><span class="rid" role="columnheader">Rule</span><span role="columnheader"></span>`;
+  backends.forEach((b) => { h += `<span class="bk" role="columnheader" data-col="${esc(b.name)}">${esc(b.label.split(' ')[0])}<small>${esc(b.language)}</small></span>`; });
+  h += `</div>`;
+  let group = null;
+  for (const r of reqs) {
+    const g = r.id.split('-')[0];
+    if (g !== group) { group = g; h += `<div class="mrow group" role="row" data-group="${g}"><span role="rowheader">${esc(GROUPS[g] ?? g)}</span></div>`; }
+    const sts = backends.map((b) => R.matrix[b.name]?.[r.id]?.status ?? 'skipped');
+    h += `<div class="mrow" role="row" data-req="${r.id}" data-g="${g}" data-split="${new Set(sts).size > 1}" data-any="${sts.some((s) => s !== 'pass')}">
+      <span class="rid" role="cell">${r.id}</span><span class="rtitle" role="cell">${esc(r.title)}</span>`;
+    backends.forEach((b, i) => {
+      const s = sts[i];
+      h += `<span class="cell" role="cell" data-col="${esc(b.name)}"><button type="button" aria-pressed="false" data-req="${r.id}" data-b="${esc(b.name)}" aria-label="${esc(b.label)}, ${r.id}: ${WORD[s]}">${glyph(s)}</button></span>`;
+    });
+    h += `</div>`;
+  }
+  $('#matrix').innerHTML = h;
+  $('#matrix').addEventListener('click', (e) => { const btn = e.target.closest('.cell button'); if (btn) show(btn.dataset.b, btn.dataset.req); });
+  document.querySelectorAll('.seg button').forEach((btn) => btn.addEventListener('click', () => {
+    filter = btn.dataset.filter;
+    document.querySelectorAll('.seg button').forEach((x) => x.setAttribute('aria-pressed', String(x === btn)));
+    applyFilter();
+  }));
+}
+
+function applyFilter() {
+  const rows = [...document.querySelectorAll('#matrix .mrow[data-req]')];
+  rows.forEach((row) => row.classList.toggle('dim', filter === 'split' ? row.dataset.split !== 'true' : filter === 'any' ? row.dataset.any !== 'true' : false));
+  document.querySelectorAll('#matrix .mrow.group').forEach((gr) => {
+    const any = rows.some((row) => row.dataset.g === gr.dataset.group && !row.classList.contains('dim'));
+    gr.classList.toggle('dim', !any);
+  });
+}
+
+function highlight(name) {
+  hot = name;
+  document.querySelectorAll('#matrix [data-col]').forEach((el) => el.classList.toggle('col-hot', el.dataset.col === name));
+}
+
+/* ── evidence panel ───────────────────────────────────── */
+const clean = (m) => strip(m).split('\n')[0].replace(/[a-z0-9]{12,}/gi, '…').replace(/\/(Plumb|Level|Bare|Same)[^ ]*/g, '/{slug}').replace(/\/comments\/\d+/, '/comments/{id}');
+
+function norm(m) { return clean(m); }
+// Name a miss by what actually went wrong: a crash in any exchange first, then the assertion's own words.
+function causeOf(c) {
+  const crash = (c.exchanges ?? []).find((x) => x.status >= 500);
+  if (crash) return `${clean(crash.request)} crashes with a ${crash.status}`;
+  const m = strip(c.messages[0] ?? '').replace(/^Error: /, '');
+  if (/^expect\(/.test(m)) {
+    const lines = m.split('\n').map((l) => l.trim()).filter((l) => /^(Expected|Received)/.test(l));
+    return clean(lines.join(', ').replace(/\s+/g, ' ')).slice(0, 110) || 'assertion failed';
+  }
+  return clean(m);
+}
+function causes(name) {
+  const groups = new Map();
+  for (const [id, c] of Object.entries(R.matrix[name] ?? {})) {
+    if (c.status === 'pass') continue;
+    const key = c.status === 'blocked' ? 'Setup failed: ' + clean(c.messages[0]).replace(/^Error: setup: /, '') : causeOf(c);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(id);
+  }
+  return [...groups.entries()].sort((a, b) => b[1].length - a[1].length);
+}
+
+function overview(name) {
+  selected = null; document.querySelectorAll('.cell button[aria-pressed="true"]').forEach((b) => b.setAttribute('aria-pressed', 'false'));
+  if (name) highlight(name);
+  const list = name ? backends.filter((b) => b.name === name) : backends;
+  let h = name ? '' : `<h3>Where they part ways</h3><p class="meta">Select any mark in the table for its evidence. Below, each backend's misses are grouped by their first error, so one bug shows up once.</p>`;
+  for (const b of list) {
+    const cs = causes(b.name);
+    if (name) h += `<h3>${esc(b.label)}</h3><p class="meta">${esc(b.language)} · ${b.passed} of ${b.total} met · <a href="https://github.com/${esc(b.repo)}/tree/${esc(b.commit)}">${esc(b.repo)} @ ${esc(b.commit.slice(0, 7))}</a></p><p>${esc(b.note ?? '')} Database for this run: ${esc(b.database ?? 'n/a')}.</p>`;
+    else h += `<h4>${esc(b.label)} <span style="font-weight:400;color:#B9C0C4">· ${b.total - b.passed} not met</span></h4>`;
+    if (!cs.length) { h += `<p>Every requirement met.</p>`; continue; }
+    h += `<ul class="causes">` + cs.slice(0, name ? 40 : 3).map(([k, ids]) => `<li><b>${ids.length}×</b> ${esc(k)}<br>${ids.map((id) => `<button type="button" data-go="${esc(b.name)}|${id}">${id}</button>`).join(' ')}</li>`).join('') + `</ul>`;
+    if (!name && cs.length > 3) h += `<p style="margin-top:8px"><button type="button" class="more" data-more="${esc(b.name)}" style="font:inherit;color:#9DB8F0;background:none;border:0;padding:0;cursor:pointer;text-decoration:underline">All ${cs.length} groups for ${esc(b.label)}</button></p>`;
+  }
+  if (name) h += `<p style="margin-top:18px"><button type="button" class="more" data-more="" style="font:inherit;color:#9DB8F0;background:none;border:0;padding:0;cursor:pointer;text-decoration:underline">Back to all backends</button></p>`;
+  const ev = $('#evidence'); ev.innerHTML = h; ev.scrollTop = 0;
+  ev.querySelectorAll('[data-go]').forEach((btn) => btn.addEventListener('click', () => { const [b, id] = btn.dataset.go.split('|'); show(b, id, true); }));
+  ev.querySelectorAll('[data-more]').forEach((btn) => btn.addEventListener('click', () => { if (!btn.dataset.more) { highlight(null); } overview(btn.dataset.more || undefined); }));
+}
+
+function pretty(v) {
+  if (v === undefined) return '';
+  const s = typeof v === 'string' ? v : JSON.stringify(v, null, 2);
+  return s.length > 2400 ? s.slice(0, 2400) + '\n…' : s;
+}
+
+function show(name, id, scroll) {
+  const b = backends.find((x) => x.name === name), r = reqs.find((x) => x.id === id), c = R.matrix[name]?.[id];
+  if (!b || !r || !c) return;
+  selected = { name, id };
+  document.querySelectorAll('.cell button').forEach((btn) => btn.setAttribute('aria-pressed', String(btn.dataset.b === name && btn.dataset.req === id)));
+  if (scroll) document.querySelector(`.cell button[data-b="${name}"][data-req="${id}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  let h = `<span class="pill">${glyph(c.status, 18)}${WORD[c.status]}</span>
+    <h3 style="margin-top:12px">${esc(r.id)} ${esc(r.title)}</h3>
+    <p class="meta">${esc(b.label)} · ${c.passes} of ${c.runs} runs passed · about ${c.ms} ms each</p>
+    <h4>What the spec says</h4><p class="mono" style="font-size:13px">${esc(r.spec)}</p>`;
+  if (c.messages.length) h += `<h4>What happened</h4>` + c.messages.slice(0, 3).map((m) => `<pre class="msg">${esc(strip(m).replace(/^Error: /, ''))}</pre>`).join('<div style="height:6px"></div>');
+  if (c.exchanges.length) {
+    h += `<h4>Last ${c.exchanges.length === 1 ? 'request' : c.exchanges.length + ' requests'} of a failing run</h4>`;
+    h += c.exchanges.map((x) => `<div class="ex"><div class="line"><span class="mono">${esc(x.request)}</span><span class="code mono ${x.status >= 500 || (x.status >= 400 && c.status !== 'pass') ? 'bad' : ''}">${esc(x.status)}</span></div>
+      ${x.requestBody !== undefined && x.requestBody !== null ? `<details><summary>Sent</summary><pre>${esc(pretty(x.requestBody))}</pre></details>` : ''}
+      <details ${x === c.exchanges[c.exchanges.length - 1] ? 'open' : ''}><summary>Received${x.contentType ? ' · ' + esc(x.contentType.split(';')[0]) : ''}</summary><pre>${esc(pretty(x.body))}</pre></details></div>`).join('');
+  }
+  if (c.status === 'pass') h += `<p style="margin-top:14px">Passed every time. The full request log is in the <a href="playwright-report/">Playwright report</a>.</p>`;
+  if (c.status === 'blocked') h += `<p style="margin-top:14px">This check never reached its own rule: the backend failed the setup step first. That root cause has its own row.</p>`;
+  h += `<p style="margin-top:18px"><button type="button" class="more" style="font:inherit;color:#9DB8F0;background:none;border:0;padding:0;cursor:pointer;text-decoration:underline">Back to the summary</button></p>`;
+  const ev = $('#evidence'); ev.innerHTML = h; ev.scrollTop = 0;
+  ev.querySelector('.more').addEventListener('click', () => overview(hot || undefined));
+  if (innerWidth <= 1020) ev.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+/* ── browser checks ───────────────────────────────────── */
+function browser() {
+  const e2e = R.e2e ?? [];
+  if (!e2e.length) { $('#journeys').innerHTML = '<p class="empty">No browser checks in this run.</p>'; return; }
+  const journeys = e2e.filter((x) => x.id.startsWith('E2E')), pages = e2e.filter((x) => x.id.startsWith('A11Y'));
+  const okJ = journeys.filter((x) => x.status === 'pass').length;
+  $('#browser-sub').textContent += ` ${okJ} of ${journeys.length} journeys worked from start to finish.`;
+  $('#journeys').innerHTML = journeys.map((j) => `<div class="jr"><span title="${WORD[j.status]}">${glyph(j.status)}</span>
+    <span class="t">${esc(j.title.replace(/^./, (c) => c.toUpperCase()))}<small>${j.id} · ${WORD[j.status]}${j.status !== 'pass' && j.messages[0] ? ' · ' + esc(norm(j.messages[0])) : ''}${j.screenshot ? ` · <a href="data/${esc(j.screenshot)}">screenshot</a>` : ''}</small></span>
+    <span class="ms">${(j.ms / 1000).toFixed(1)} s</span></div>`).join('');
+  $('#a11y').innerHTML = pages.map((p) => {
+    const path = p.title.split(' ')[0], v = p.axe ?? [];
+    const bad = v.filter((x) => x.impact === 'serious' || x.impact === 'critical');
+    return `<div class="page"><h3>Accessibility of ${esc(path)}</h3>
+      <p class="verdict">${bad.length ? `${bad.length} kinds of serious or critical problems found by axe-core (WCAG 2.1 A and AA)` : 'No serious or critical problems found by axe-core'}</p>
+      ${bad.map((x) => `<div class="viol"><span class="imp ${esc(x.impact)}">${esc(x.impact)}</span><span>${esc(x.help)}</span><span class="n" title="elements affected">${x.nodes}</span></div>`).join('')}</div>`;
+  }).join('');
+}
+
+function subjects() {
+  const s = R.subjects;
+  const row = (what, x) => `<tr><td>${what}</td><td>${esc(x.label ?? x.repo)}</td><td><a href="https://github.com/${esc(x.repo)}/tree/${esc(x.commit)}">${esc(x.repo)}</a> @ <span class="mono">${esc(x.commit.slice(0, 7))}</span></td></tr>`;
+  $('#subjects').innerHTML = `<tr><th>Role</th><th>Build</th><th>Source, pinned</th></tr>` + row('Rulebook', { label: 'RealWorld API spec (OpenAPI 3.1)', ...s.spec }) + row('Frontend', s.frontend) + s.backends.map((b) => row('Backend', b)).join('');
+}
+</script>
+</body>
+</html>
