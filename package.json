@@ -1,0 +1,19 @@
+{
+  "name": "plumbline",
+  "version": "1.0.0",
+  "description": "Contract and end-to-end tests for RealWorld implementations",
+  "scripts": {
+    "test": "playwright test",
+    "report": "node tools/report.mjs && node tools/check-report.mjs"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.66.0",
+    "@types/node": "^26.6.12",
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
+    "typescript": "^7.0.2",
+    "yaml": "^2.9.1"
+  },
+  "private": true
+}

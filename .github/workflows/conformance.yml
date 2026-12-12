@@ -1,0 +1,104 @@
+name: conformance
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 9 * * 1"   # every Monday: catch drift in the subjects' toolchains
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:                      # for the Express + Prisma backend
+        image: postgres:16
+        env: { POSTGRES_PASSWORD: postgres, POSTGRES_DB: conduit }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - uses: actions/setup-go@v5
+        with: { go-version: "1.24", cache: false }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "11" }
+
+      - name: Install the test suite and type-check it
+        run: |
+          npm ci
+          npx tsc -p .
+          npx playwright install --with-deps chromium
+
+      - name: Fetch the implementations at their pinned commits
+        run: for b in django gin express spring; do tools/backend.sh fetch $b; done
+
+      - name: Start the four backends
+        run: |
+          mkdir -p logs
+          for b in django gin express spring; do
+            nohup tools/backend.sh run $b > logs/$b.log 2>&1 &
+          done
+          for b in django gin express spring; do tools/backend.sh wait $b; done
+
+      - name: Build and serve the Angular frontend
+        run: |
+          tools/build-frontend.sh > logs/frontend-build.log 2>&1 || (tail -40 logs/frontend-build.log; exit 1)
+          nohup node tools/serve.mjs subjects/angular/dist/angular-conduit/browser 4200 > logs/frontend.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf -o /dev/null http://127.0.0.1:4200/ && break; sleep 1; done
+
+      - name: Run every check three times (failures are findings, not build errors)
+        env:
+          CI: "true"
+          BACKENDS: django=http://127.0.0.1:8001/api,gin=http://127.0.0.1:8002/api,express=http://127.0.0.1:8003/api,spring=http://127.0.0.1:8004
+          FRONTEND_URL: http://127.0.0.1:4200
+          E2E_API: http://127.0.0.1:8001/api
+        run: npx playwright test --repeat-each=3 || true
+
+      - name: Build the report and check the harness itself worked
+        run: |
+          node tools/report.mjs
+          node tools/check-report.mjs
+          cp -r results/html site/playwright-report
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: logs-and-traces-${{ github.run_attempt }}
+          path: |
+            logs/
+            test-results/
+          retention-days: 14
+
+      - uses: actions/upload-pages-artifact@v3
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: site
+          name: github-pages-${{ github.run_attempt }}
+
+  pages:
+    if: github.ref == 'refs/heads/main'
+    needs: test
+    runs-on: ubuntu-latest
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}

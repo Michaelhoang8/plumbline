@@ -1,0 +1,10 @@
+{
+  "spec": {"repo": "realworld-apps/realworld", "commit": "4248dbe042138a357578c15a655a38c12abba353", "date": "2026-11-20"},
+  "frontend": {"name": "angular", "label": "Angular 21", "repo": "realworld-apps/angular-realworld-example-app", "commit": "a7a19c511b0b25aab1d929a4c0fe6ba55aaeff5c", "date": "2026-11-20"},
+  "backends": [
+    {"name": "django", "label": "Django Ninja", "language": "Python", "repo": "c4ffein/realworld-django-ninja", "commit": "33b88f12b9d1b67bf26c330d5d293478fc97d797", "date": "2026-11-20", "port": 8001, "base": "/api", "database": "SQLite (in-memory, its development setup)", "note": "Maintained by the RealWorld spec's maintainer."},
+    {"name": "gin", "label": "Go + Gin", "language": "Go", "repo": "realworld-apps/golang-gin-realworld-example-app", "commit": "de2be2ab883217c609a22b3872f200d9fad9cfb9", "date": "2026-11-20", "port": 8002, "base": "/api", "database": "SQLite"},
+    {"name": "express", "label": "Express + Prisma", "language": "TypeScript", "repo": "gothinkster/node-express-realworld-example-app", "commit": "30b68e1e881462b2f4164ea09ab4c4f5699c7b0b", "date": "2024-01-04", "port": 8003, "base": "/api", "database": "PostgreSQL 16"},
+    {"name": "spring", "label": "Spring Boot", "language": "Java", "repo": "gothinkster/spring-boot-realworld-example-app", "commit": "ee17e31aafe733d98c4853c8b9a74d7f2f6c924a", "date": "2022-06-08", "port": 8004, "base": "", "database": "SQLite"}
+  ]
+}

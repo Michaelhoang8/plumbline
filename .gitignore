@@ -1,0 +1,8 @@
+node_modules/
+results/
+test-results/
+subjects/
+logs/
+site/data/
+site/playwright-report/
+playwright-report/
