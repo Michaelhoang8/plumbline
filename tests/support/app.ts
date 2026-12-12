@@ -71,7 +71,13 @@ export async function wireApi(page: Page, calls: string[] = []) {
   await page.route(`${BUILT_IN}/**`, async (route) => {
     const target = API + route.request().url().slice(BUILT_IN.length);
     calls.push(`${route.request().method()} ${target.slice(API.length)}`);
-    await route.fulfill({ response: await route.fetch({ url: target }) });
+    // When a test ends or the page moves on while a call is in flight, the browser drops the request;
+    // answering it then is pointless and must not fail the test.
+    try {
+      await route.fulfill({ response: await route.fetch({ url: target }) });
+    } catch (e) {
+      if (!/disposed|closed|Target page, context or browser has been closed/i.test(String(e))) throw e;
+    }
   });
 }
 

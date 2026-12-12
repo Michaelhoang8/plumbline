@@ -372,7 +372,11 @@ function highlight(name) {
 }
 
 /* ── evidence panel ───────────────────────────────────── */
-const clean = (m) => strip(m).split('\n')[0].replace(/[a-z0-9]{12,}/gi, '…').replace(/\/(Plumb|Level|Bare|Same)[^ ]*/g, '/{slug}').replace(/\/comments\/\d+/, '/comments/{id}');
+const clean = (m) => strip(m).split('\n')[0]
+  .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, '{id}')
+  .replace(/\/[a-z-]*(?=[a-z0-9]*\d)[a-z0-9]{10,}[a-z0-9-]*/gi, '/{slug}')
+  .replace(/\/comments\/\d+/, '/comments/{id}')
+  .replace(/[a-z0-9]{12,}/gi, '…');
 
 function norm(m) { return clean(m); }
 // Name a miss by what actually went wrong: a crash in any exchange first, then the assertion's own words.
@@ -380,6 +384,9 @@ function causeOf(c) {
   const crash = (c.exchanges ?? []).find((x) => x.status >= 500);
   if (crash) return `${clean(crash.request)} crashes with a ${crash.status}`;
   const m = strip(c.messages[0] ?? '').replace(/^Error: /, '');
+  if (/error body should look like/.test(m)) return 'Error responses are not in the spec\'s {"errors": {field: [messages]}} shape';
+  const st = m.match(/^(\S+) (\S+) should return (\d+), got (\d+)/);
+  if (st) return `${st[1]} ${clean(st[2])} answers ${st[4]} where the spec says ${st[3]}`;
   if (/^expect\(/.test(m)) {
     const lines = m.split('\n').map((l) => l.trim()).filter((l) => /^(Expected|Received)/.test(l));
     return clean(lines.join(', ').replace(/\s+/g, ' ')).slice(0, 110) || 'assertion failed';
