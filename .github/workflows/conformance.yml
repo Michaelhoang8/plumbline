@@ -69,6 +69,11 @@ jobs:
           node tools/check-report.mjs
           cp -r results/html site/playwright-report
 
+      - name: The findings, as text
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          tar cz -C site data | base64 -w 4000 | sed 's/^/DATA /'
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
