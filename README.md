@@ -48,7 +48,8 @@ hardly helps with the fourth.
   never retried until it passes.
 - **One mistake, one entry.** If an app falls over while a check is getting ready, that check is marked "couldn't get to it".
   What knocked it over is counted once.
-- **Can everybody use it?** axe-core looks over three pages for things like buttons with no name.
+- **Can everybody use it?** axe-core looks over three pages for things like buttons with no name, and found serious
+  problems on all three.
 - **It runs itself.** `.github/workflows/conformance.yml` starts a database and all four apps, runs everything, and puts the
   new results on the website.
 
