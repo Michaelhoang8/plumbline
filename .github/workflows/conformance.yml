@@ -36,6 +36,7 @@ jobs:
         run: |
           npm ci
           npx tsc -p .
+          node --test tests/unit/*.test.mjs
           npx playwright install --with-deps chromium
 
       - name: Fetch the implementations at their pinned commits
@@ -68,6 +69,12 @@ jobs:
           node tools/report.mjs
           node tools/check-report.mjs
           cp -r results/html site/playwright-report
+
+      - name: Use the page in a real browser
+        run: |
+          pip install -q playwright pillow && python -m playwright install chromium
+          nohup node tools/serve.mjs site 4300 > logs/page.log 2>&1 &
+          sleep 1; python tools/browser_check.py http://127.0.0.1:4300/
 
       - name: The findings, as text
         if: github.event_name == 'workflow_dispatch'

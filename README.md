@@ -1,41 +1,58 @@
 # plumbline
 
-**Automated quality checks for real open-source software.** RealWorld is a small blogging app that people have built over and over, in different languages, all promising to follow one shared rulebook (an API specification). plumbline takes four of those builds, runs each one for real, and checks it against 58 rules from that rulebook, then drives the app's actual web frontend in a browser like a reader would. Each finding comes with the requests that were sent and the answers that came back.
+<p align="center"><img src="docs/media/towers.webp" alt="Four towers of blocks build themselves. Two stand straight. Two have holes all over and lean. Then a slider shows how few mistakes ten checks can find" width="100%"></p>
 
-**Live results: https://michaelhoang8.github.io/plumbline/** (rerun every week on GitHub Actions)
+Four people built the same little blogging app, and they all promised to follow the same rules. I ran each one for real and
+checked all 58. Every block is a rule. Where a block's missing, the app broke that rule, and the more it breaks the more it
+leans.
 
-![Each backend hangs as a plumb line; the more rules it misses, the further it leans](docs/media/walkthrough.gif)
+**[See the towers](https://michaelhoang8.github.io/plumbline/)**. Pick any block to see what was sent and what came back. It
+all runs again every Monday.
 
-## What it found (run of 12 December 2026)
+## What it found
 
-| Backend | Language | Rules met | Most telling finding |
+| App | Written in | Rules that work | The one to read first |
 |---|---|---|---|
-| Go + Gin | Go | 57 of 58 | Refuses browsers on other origins: the CORS preflight `OPTIONS` gets a 404 |
-| Django Ninja | Python | 54 of 58 | Favoriting an article twice crashes with a 500; a forged login token also gives a 500 instead of 401 |
-| Express + Prisma | TypeScript | 25 of 58 | Following an unknown user or favoriting a missing article crashes with a 500; error bodies use their own shape |
-| Spring Boot | Java | 23 of 58 | Creating an article without the optional `tagList` crashes with a 500; 15 error responses use a non-spec shape |
+| Go + Gin | Go | 57 of 58 | Turns away browsers on other websites. The question a browser asks first gets a 404 |
+| Django Ninja | Python | 54 of 58 | Liking an article twice crashes it, and so does a forged login |
+| Express + Prisma | TypeScript | 25 of 58 | Following somebody who doesn't exist crashes it. Its error messages are in a shape of their own |
+| Spring Boot | Java | 23 of 58 | Posting an article without any tags crashes it, and tags are meant to be optional |
 
-In the browser, the unmodified Angular frontend completed all 9 reader journeys: sign up, publish with Markdown and tags, comment, favorite, follow, edit settings, sign out, and a script-injection check. An earlier run flagged the settings journey as unsteady (2 of 3 passes). The repeat runs exist to catch exactly that. The cause turned out to be a race in the test harness itself, and it has been fixed. Its pages failed the automated accessibility checks: 47 colour-contrast failures on the home page, no `lang` on the page, and 10 images without alt text.
+A robot also used the app's real website like a person would. It signed up, wrote a post, left a comment, liked it, followed
+somebody, changed its settings and signed out. All 9 jobs worked.
 
-A miss is not always a bug. Express (last changed January 2024) and Spring (June 2022) predate parts of the current spec, such as `409` for a taken username. The console shows the rule and the spec passage behind every check, so you can judge each finding for yourself.
+A missing block isn't always a mistake. Two of the apps are older than some of the rules, so the page shows the rule beside
+what happened and you can decide.
 
-![Misses grouped by root cause, so one bug shows up once](docs/media/root-causes.png)
+## What if you only had time for ten?
 
-![The evidence for one finding: the rule, the failure, and the exact HTTP exchange](docs/media/evidence.png)
+58 checks on every change is a lot, so I wanted a short list that finds nearly everything. There isn't one.
 
-![Browser journeys and accessibility findings](docs/media/browser-checks.png)
+| Checks you run | The best ones, once you've seen the answers | Pulled out of a hat | The best ones for the other three apps |
+| --- | --- | --- | --- |
+| 10 | 21 of 40 mistakes | 10 | 12 |
+| 20 | 31 | 17 | 19 |
+| 30 | 40 | 23 | 23 |
+
+Most mistakes only show up in one check, and every app is broken in its own way. Knowing what's wrong with three of them
+hardly helps with the fourth.
 
 ## How it works
 
-- **Contract tests (Playwright Test, TypeScript).** 58 API checks across accounts, profiles, articles, favorites, comments, tags and CORS. Every response is validated against the spec's own OpenAPI 3.1 schemas with Ajv. Status codes, validation messages (`can't be blank`, `is invalid`, `has already been taken`), ordering and paging come from the spec's written rules. Each test title starts with its ID (`AUTH-05`) and carries the spec passage it tests.
-- **One suite, many targets.** Each backend is a Playwright project (`api:django`, `api:gin`, …) chosen with the `BACKENDS` variable, so adding a fifth implementation is one line in `subjects.json` and one start command in `tools/backend.sh`.
-- **End-to-end tests.** The real Angular frontend is built from its repo. Its API address is hard-coded to the public demo, so the browser fixture reroutes those calls to a local backend. No test traffic reaches anyone else's server, and the frontend runs unmodified.
-- **Accessibility.** axe-core checks three pages against WCAG 2.1 A and AA, and serious or critical problems fail the check.
-- **Flakiness is measured, not hidden.** Retries are off and every check runs three times (`--repeat-each=3`). A check that passes some runs and fails others is reported as *unsteady* rather than quietly retried into a pass.
-- **Root causes, not pile-ups.** When a test's setup fails (for example, the backend can't create an article), the check is marked *blocked*, not failed. The bug that caused it is tested once, in its own check.
-- **CI.** `.github/workflows/conformance.yml` starts Postgres, builds and runs all four backends from pinned commits, builds the frontend, runs the suite, writes `site/data/report.json` with `tools/report.mjs`, sanity-checks it with `tools/check-report.mjs`, and publishes the console and the full Playwright HTML report to GitHub Pages.
+- **The checks** are written in TypeScript with Playwright Test. Every answer is compared with the rulebook's own OpenAPI
+  file, and each check says which part of the rules it's from.
+- **One set of checks, any number of apps.** Adding a fifth is a line in `subjects.json` and a command in `tools/backend.sh`.
+- **Nothing's pretend.** Each app is built from a fixed version of its own code and really runs. The website's calls are
+  pointed at my copy, so nothing goes to anybody else's server.
+- **Three goes each, and no second chances.** A check that passes some runs and fails others is shown as "sometimes". It's
+  never retried until it passes.
+- **One mistake, one entry.** If an app falls over while a check is getting ready, that check is marked "couldn't get to it".
+  What knocked it over is counted once.
+- **Can everybody use it?** axe-core looks over three pages for things like buttons with no name.
+- **It runs itself.** `.github/workflows/conformance.yml` starts a database and all four apps, runs everything, and puts the
+  new results on the website.
 
-## Run it yourself
+## Run it
 
 ```bash
 npm ci
@@ -50,15 +67,29 @@ node tools/report.mjs && node tools/serve.mjs site 4300           # open http://
 
 For the browser tests, build the frontend with `tools/build-frontend.sh`, serve it with `node tools/serve.mjs subjects/angular/dist/angular-conduit/browser 4200`, and set `FRONTEND_URL=http://127.0.0.1:4200` and `E2E_API=http://127.0.0.1:8001/api`. The Go, Express and Spring backends need Go 1.24, Node 22 with Postgres, and Java 11. The CI workflow shows the exact setup.
 
-## Honest scope
+## Good to know
 
-- **Pinned commits, not live projects.** Every backend and the frontend are tested at the commit in `subjects.json`. Findings describe those commits, not the maintainers' current code.
-- **Development setups.** Each backend runs with its own development configuration (Django on in-memory SQLite, Gin and Spring on SQLite, Express on Postgres). Django's dependencies are pinned in `tools/backend.sh` because the project leaves some unpinned; a newer `jwtninja` could change the forged-token result.
-- **One test at a time.** Tests run with a single worker because SQLite-backed dev servers lock under parallel writes. That is a property of the setups, not of the apps.
-- **Browser tests use one backend.** The journeys run against Django only, in Chromium only. Web fonts and the icon font are blocked to keep runs deterministic. One test clicks the comment-delete icon with a dispatched event because the blocked font gives it no size.
-- **Automated accessibility is a floor.** axe-core finds roughly the machine-checkable share of WCAG issues. Passing it would not mean a page is accessible.
-- **The spec contradicts itself in one place.** It lists `409` for creating an article but also says duplicate titles must get distinct slugs. plumbline tests the distinct-slug rule (`ART-04`).
+- It's one fixed version of each app, so this isn't about what its makers have now.
+- Each app runs the way its makers set it up for development. A newer version of one of Django's parts could change what a
+  forged login does.
+- The checks run one at a time, because the small databases some of these use can't cope with more.
+- The robot only uses the Django app, in Chromium.
+- A program can only spot some of what makes a page hard to use. Passing doesn't mean everybody can use it.
+- The rules disagree with themselves in one place, about two articles with the same title. I check the one that says they
+  should both be allowed.
 
-## Credits
+## Checking the checker
 
-The RealWorld API spec (`spec/openapi.yml`) is MIT-licensed, © 2021 Thinkster and © 2026 c4ffein; see `spec/README.md`. Each backend and the frontend belong to their maintainers and are fetched at test time, not copied into this repo. The console's fonts are Archivo and IBM Plex Mono, both under the SIL Open Font License.
+```bash
+npx tsc -p .
+node --test tests/unit/*.test.mjs
+```
+
+`tools/check-report.mjs` stops the results being published if the run itself went wrong. CI then opens the page in a real
+browser and clicks around it, on a computer and at phone size.
+
+## Licences
+
+The rulebook (`spec/openapi.yml`) is MIT licensed, © 2021 Thinkster and © 2026 c4ffein. See `spec/README.md`. The apps belong
+to the people who made them, and they're downloaded when the checks run, not copied here. The lettering is Baloo 2 and
+Signika, both under the SIL Open Font License, with copies in `site/fonts`.
